@@ -9,6 +9,7 @@ principal no cofre do serviço para chamar `@ju-jail2/sdk`.
 - Next.js 16 + React 19 + Fluent UI
 - `@ju-jail2/sdk` 0.4.1 (somente servidor)
 - Cloudflare Access (login humano) + D1 (diretório) + Service Token (API Ju-Jail)
+- Inventário de sandboxes em SQLite local (`CONSOLE_STATE_DIR`)
 
 ## Operação
 
@@ -37,11 +38,11 @@ src/
   features/auth/     JWT Access, D1, cofre de credenciais
   features/home/     Tela inicial (sessão / vínculo)
   features/shell/    Layout com sidebar
-  features/sandboxes Create/open + workbench (exec/files/transfer/stop)
+  features/sandboxes Lista/create/open + workbench (exec/files/transfer/stop)
   shared/ju-jail/    Helpers do SDK e respostas de erro
   shared/http/       parseJsonBody
   app/api/auth/status
-  app/api/sandboxes
+  app/api/sandboxes                 GET list / POST create
   app/api/sandboxes/[id]            GET inspect / DELETE stop
   app/api/sandboxes/[id]/exec      POST runCommand
   app/api/sandboxes/[id]/files     GET read / PUT write

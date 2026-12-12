@@ -109,7 +109,8 @@ export function CreateSandboxForm({ disabled }: { disabled?: boolean }) {
         header={<Title3 as="h2">Criar</Title3>}
         description={
           <Body1>
-            MicroVM no Runtime. Guarde o <code>id</code> — não há listagem.
+            MicroVM no Runtime. A entrada aparece em{" "}
+            <code>/sandboxes</code> e o workbench abre em seguida.
           </Body1>
         }
       />

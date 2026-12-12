@@ -311,7 +311,7 @@ export function SandboxWorkbench({ id }: { id: string }) {
         setError(await readError(response));
         return;
       }
-      router.push("/sandboxes/new");
+      router.push("/sandboxes");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

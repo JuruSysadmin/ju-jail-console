@@ -15,8 +15,10 @@ import {
 import {
   AddRegular,
   HomeRegular,
+  OpenRegular,
   ShieldLockRegular,
   SignOutRegular,
+  AppsListRegular,
 } from "@fluentui/react-icons";
 import { usePathname, useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
@@ -42,23 +44,51 @@ const useStyles = makeStyles({
   },
 });
 
-type NavValue = "home" | "sandbox-new";
+type NavValue = "home" | "sandbox-list" | "sandbox-new" | "sandbox-open";
 
-const NAV: { value: NavValue; href: string; label: string; icon: typeof HomeRegular }[] = [
-  { value: "home", href: "/", label: "Início", icon: HomeRegular },
+const NAV: {
+  section: string;
+  items: {
+    value: NavValue;
+    href: string;
+    label: string;
+    icon: typeof HomeRegular;
+  }[];
+}[] = [
   {
-    value: "sandbox-new",
-    href: "/sandboxes/new",
-    label: "Sandboxes",
-    icon: AddRegular,
+    section: "Geral",
+    items: [{ value: "home", href: "/", label: "Início", icon: HomeRegular }],
+  },
+  {
+    section: "Sandboxes",
+    items: [
+      {
+        value: "sandbox-list",
+        href: "/sandboxes",
+        label: "Lista",
+        icon: AppsListRegular,
+      },
+      {
+        value: "sandbox-new",
+        href: "/sandboxes/new",
+        label: "Criar",
+        icon: AddRegular,
+      },
+      {
+        value: "sandbox-open",
+        href: "/sandboxes/open",
+        label: "Abrir por id",
+        icon: OpenRegular,
+      },
+    ],
   },
 ];
 
 function selectedFromPath(pathname: string): NavValue | undefined {
-  if (pathname === "/sandboxes/new" || pathname.startsWith("/sandboxes/")) {
-    return "sandbox-new";
-  }
   if (pathname === "/") return "home";
+  if (pathname === "/sandboxes") return "sandbox-list";
+  if (pathname === "/sandboxes/new") return "sandbox-new";
+  if (pathname === "/sandboxes/open") return "sandbox-open";
   return undefined;
 }
 
@@ -97,22 +127,26 @@ export function AppSidebar() {
       </NavDrawerHeader>
       <NavDrawerBody>
         <nav className={styles.nav} aria-label="Navegação">
-          <NavSectionHeader>Console</NavSectionHeader>
-          {NAV.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavItem
-                key={item.value}
-                value={item.value}
-                href={item.href}
-                icon={<Icon />}
-                aria-current={selected === item.value ? "page" : undefined}
-                onClick={(event) => goTo(event, item.href)}
-              >
-                {item.label}
-              </NavItem>
-            );
-          })}
+          {NAV.map((group) => (
+            <div key={group.section}>
+              <NavSectionHeader>{group.section}</NavSectionHeader>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavItem
+                    key={item.value}
+                    value={item.value}
+                    href={item.href}
+                    icon={<Icon />}
+                    aria-current={selected === item.value ? "page" : undefined}
+                    onClick={(event) => goTo(event, item.href)}
+                  >
+                    {item.label}
+                  </NavItem>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </NavDrawerBody>
       <NavDrawerFooter>

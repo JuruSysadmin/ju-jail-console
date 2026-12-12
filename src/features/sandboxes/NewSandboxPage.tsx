@@ -9,7 +9,6 @@ import {
 } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { CreateSandboxForm } from "./CreateSandboxForm";
-import { OpenSandboxForm } from "./OpenSandboxForm";
 
 const useStyles = makeStyles({
   stack: {
@@ -78,7 +77,6 @@ export function NewSandboxPage() {
         </MessageBar>
       ) : null}
       <CreateSandboxForm disabled={!canCreate} />
-      <OpenSandboxForm disabled={!canCreate} />
     </div>
   );
 }

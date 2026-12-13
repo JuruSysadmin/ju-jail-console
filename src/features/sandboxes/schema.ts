@@ -17,7 +17,7 @@ export const workspacePathSchema = z
     "path não pode conter '..' nem NUL",
   );
 
-export const templateIdSchema = z
+const templateIdSchema = z
   .string()
   .trim()
   .regex(/^[a-z][a-z0-9_-]{0,63}$/, "template_id inválido");
@@ -34,7 +34,7 @@ export const createSandboxBodySchema = z.strictObject({
     .number()
     .int()
     .min(128)
-    .max(32768)
+    .max(32_768)
     .refine((value) => value % 128 === 0, "memoryMiB deve ser múltiplo de 128")
     .optional(),
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
@@ -61,8 +61,6 @@ export const writeFileBodySchema = z.strictObject({
   contents: z.string().max(1_048_576),
   encoding: z.enum(["utf8", "base64"]).default("utf8"),
 });
-
-export { apiErrorSchema } from "@/shared/http";
 
 export const createSandboxResponseSchema = z.object({
   sandbox: z.object({

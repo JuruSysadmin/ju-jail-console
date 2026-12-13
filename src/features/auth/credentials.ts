@@ -6,7 +6,8 @@ import { findMembership } from "./directory.ts";
 import { resolvePrincipalAccess } from "./principal-access.ts";
 
 export async function currentIdentity() {
-  const assertion = (await headers()).get("cf-access-jwt-assertion");
+  const requestHeaders = await headers();
+  const assertion = requestHeaders.get("cf-access-jwt-assertion");
   const identity = await accessVerifier()(assertion);
   if (!identity) {
     throw new AccessError(401, "Autenticação do Cloudflare Access exigida.");

@@ -1,13 +1,15 @@
+import "server-only";
+
 import { JuJailError, Sandbox } from "@ju-jail2/sdk";
-import type { ClientOptions, ErrorKind } from "@ju-jail2/sdk";
+import type { ErrorKind } from "@ju-jail2/sdk";
 import { ZodError } from "zod";
 import { AccessError } from "@/features/auth/authorization";
 import { InvalidJsonBody } from "@/shared/http";
 import type { SandboxSnapshot, SerializedError } from "./types";
 
-export type { SandboxSnapshot, SerializedError };
 
-export function serializeError(cause: unknown): SerializedError {
+
+function serializeError(cause: unknown): SerializedError {
   if (cause instanceof JuJailError) {
     return {
       message: cause.message,
@@ -48,7 +50,7 @@ const HTTP_STATUS_BY_KIND: Record<ErrorKind | "unknown", number> = {
   unknown: 500,
 };
 
-export function httpStatusFor(kind: ErrorKind | "unknown"): number {
+function httpStatusFor(kind: ErrorKind | "unknown"): number {
   return HTTP_STATUS_BY_KIND[kind];
 }
 
@@ -125,40 +127,4 @@ export function snapshotOf(sandbox: Sandbox): SandboxSnapshot {
     state: sandbox.state,
     ...(sandbox.expiresAt !== undefined && { expiresAt: sandbox.expiresAt }),
   };
-}
-
-export async function withSandbox<T>(
-  fn: (sandbox: Sandbox) => Promise<T>,
-  options: { client: ClientOptions },
-): Promise<{ result: T; sandbox: SandboxSnapshot; cleanupError?: SerializedError }> {
-  const sandbox = await Sandbox.create({
-    ...options.client,
-    templateId: "base",
-    ttlSeconds: 60,
-  });
-  let cleanupError: SerializedError | undefined;
-  try {
-    const result = await fn(sandbox);
-    try {
-      await sandbox.stop();
-    } catch (cause) {
-      cleanupError = serializeError(cause);
-    }
-    return {
-      result,
-      sandbox: snapshotOf(sandbox),
-      ...(cleanupError ? { cleanupError } : {}),
-    };
-  } catch (cause) {
-    try {
-      await sandbox.stop();
-    } catch {
-      /* stop after failure is best-effort */
-    }
-    throw cause;
-  }
-}
-
-export function guestWorkspacePath(fileName: string): string {
-  return `/run/ju-jail-files/workspace/${fileName}`;
 }

@@ -1,17 +1,21 @@
-import { join } from "node:path";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { consoleStateDir } from "../../shared/state/dir.ts";
+import { z } from "zod";
+import { consoleStateDirectory } from "../../shared/state/directory.ts";
 import type { SandboxRowSql } from "./types/registry-row.ts";
 import type { SandboxRecord } from "./types/sandbox-record.ts";
 
-export type { SandboxRecord };
 
-let dbSingleton: DatabaseSync | undefined;
 
-function db(): DatabaseSync {
-  if (dbSingleton) return dbSingleton;
-  const path = join(consoleStateDir(), "sandboxes-v2.sqlite");
-  const database = new DatabaseSync(path);
+let databaseSingleton: DatabaseSync | undefined;
+
+function database(): DatabaseSync {
+  if (databaseSingleton) return databaseSingleton;
+  const databasePath = path.join(
+    consoleStateDirectory(),
+    "sandboxes-v2.sqlite",
+  );
+  const database = new DatabaseSync(databasePath);
   database.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -30,9 +34,22 @@ function db(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS sandboxes_team_user_created
       ON sandboxes (team_slug, user_issuer, user_subject, created_at DESC);
   `);
-  dbSingleton = database;
+  databaseSingleton = database;
   return database;
 }
+
+const sandboxRowSqlSchema = z.object({
+  id: z.string(),
+  template_id: z.string(),
+  team_slug: z.string(),
+  principal_id: z.string(),
+  user_issuer: z.string(),
+  user_subject: z.string(),
+  state: z.enum(["running", "stopped"]),
+  expires_at: z.string().nullable(),
+  created_at: z.string(),
+  stopped_at: z.string().nullable(),
+});
 
 function mapRow(row: SandboxRowSql): SandboxRecord {
   return {
@@ -59,7 +76,7 @@ export function recordSandboxCreated(input: {
   expiresAt?: string;
 }): void {
   const createdAt = new Date().toISOString();
-  db()
+  database()
     .prepare(
       `INSERT INTO sandboxes (
          id, template_id, team_slug, principal_id, user_issuer, user_subject,
@@ -83,13 +100,13 @@ export function recordSandboxCreated(input: {
       input.principalId,
       input.userIssuer,
       input.userSubject,
-      input.expiresAt === undefined ? null : input.expiresAt,
+      input.expiresAt ?? null,
       createdAt,
     );
 }
 
 export function recordSandboxStopped(id: string): void {
-  db()
+  database()
     .prepare(
       `UPDATE sandboxes
        SET state = 'stopped', stopped_at = ?
@@ -98,23 +115,8 @@ export function recordSandboxStopped(id: string): void {
     .run(new Date().toISOString(), id);
 }
 
-export function getSandboxRecord(id: string): SandboxRecord | null {
-  expireDueSandboxes();
-  const row = db()
-    .prepare(
-      `SELECT id, template_id, team_slug, principal_id, user_issuer, user_subject,
-              state, expires_at, created_at, stopped_at
-       FROM sandboxes
-       WHERE id = ?
-       LIMIT 1`,
-    )
-    .get(id) as SandboxRowSql | undefined;
-  if (row === undefined) return null;
-  return mapRow(row);
-}
-
 export function expireDueSandboxes(nowIso: string = new Date().toISOString()): number {
-  const result = db()
+  const result = database()
     .prepare(
       `UPDATE sandboxes
        SET state = 'stopped', stopped_at = ?
@@ -134,10 +136,10 @@ export function listSandboxesForUser(input: {
   limit?: number;
 }): SandboxRecord[] {
   expireDueSandboxes();
-  const requested = input.limit === undefined ? 50 : input.limit;
+  const requested = input.limit ?? 50;
   const limit = Math.min(Math.max(requested, 1), 200);
   const includeStopped = input.includeStopped === true;
-  const rows = db()
+  const rows = database()
     .prepare(
       `SELECT id, template_id, team_slug, principal_id, user_issuer, user_subject,
               state, expires_at, created_at, stopped_at
@@ -155,6 +157,8 @@ export function listSandboxesForUser(input: {
       input.userSubject,
       includeStopped ? 1 : 0,
       limit,
-    ) as SandboxRowSql[];
-  return rows.map(mapRow);
+    );
+  return sandboxRowSqlSchema.array().parse(rows).map((row) => mapRow(row));
 }
+
+export {type SandboxRecord} from "./types/sandbox-record.ts";

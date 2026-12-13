@@ -2,28 +2,42 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 let verifier;
 
-function env(...names) {
+function environment(...names) {
   for (const name of names) {
     const value = process.env[name];
     if (value) return value;
   }
-  return undefined;
+  return;
+}
+
+function parseAccessIssuer(origin) {
+  const issuer = new URL(origin);
+  if (
+    issuer.protocol !== "https:" ||
+    issuer.port ||
+    issuer.username ||
+    issuer.password ||
+    issuer.pathname !== "/" ||
+    issuer.search ||
+    issuer.hash ||
+    !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer.hostname)
+  ) {
+    throw new Error(
+      "CONSOLE_ACCESS_ISSUER precisa ser uma origem Cloudflare Access HTTPS.",
+    );
+  }
+  return issuer;
 }
 
 export function accessVerifier() {
   if (verifier) return verifier;
 
-  const origin = env("CONSOLE_ACCESS_ISSUER", "PLAYGROUND_ACCESS_ISSUER");
-  const audience = env("CONSOLE_ACCESS_AUDIENCE", "PLAYGROUND_ACCESS_AUDIENCE");
+  const origin = environment("CONSOLE_ACCESS_ISSUER", "PLAYGROUND_ACCESS_ISSUER");
+  const audience = environment("CONSOLE_ACCESS_AUDIENCE", "PLAYGROUND_ACCESS_AUDIENCE");
   if (!origin || !audience || !/^[a-f0-9]{64}$/.test(audience)) {
     throw new Error("Configure CONSOLE_ACCESS_ISSUER e CONSOLE_ACCESS_AUDIENCE.");
   }
-  const issuer = new URL(origin);
-  if (issuer.protocol !== "https:" || issuer.port || issuer.username ||
-      issuer.password || issuer.pathname !== "/" || issuer.search ||
-      issuer.hash || !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer.hostname)) {
-    throw new Error("CONSOLE_ACCESS_ISSUER precisa ser uma origem Cloudflare Access HTTPS.");
-  }
+  const issuer = parseAccessIssuer(origin);
   const keys = createRemoteJWKSet(new URL("/cdn-cgi/access/certs", issuer));
 
   /** @param {string | undefined | null} assertion */

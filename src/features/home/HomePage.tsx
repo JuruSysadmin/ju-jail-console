@@ -95,6 +95,50 @@ const useStyles = makeStyles({
   },
 });
 
+type HomeStyles = ReturnType<typeof useStyles>;
+
+function AccountSection({
+  styles,
+  status,
+}: {
+  readonly styles: HomeStyles;
+  readonly status: AuthStatus;
+}) {
+  const email = status.identity.email;
+  const membership = status.membership;
+  return (
+      <section className={styles.section} aria-labelledby="account-heading">
+        <Subtitle2 as="h2" id="account-heading" className={styles.sectionTitle}>
+          Conta
+        </Subtitle2>
+
+        <div className={styles.statusRow}>
+          <ShieldTaskRegular />
+          {membership === null ? (
+            <MessageBar intent="warning" role="status">
+              <MessageBarBody>
+                Sem vínculo ativo. Peça cadastro no diretório da equipe.
+              </MessageBarBody>
+            </MessageBar>
+          ) : (
+            <Body1>
+              Equipe <strong>{membership.team}</strong> · {membership.role}
+            </Body1>
+          )}
+        </div>
+
+        {email === undefined ? null : (
+          <div className={styles.sessionGrid}>
+            <div className={styles.field}>
+              <Caption1 className={styles.label}>Usuário</Caption1>
+              <Body1 className={styles.value}>{email}</Body1>
+            </div>
+          </div>
+        )}
+      </section>
+  );
+}
+
 export function HomePage() {
   const styles = useStyles();
   const [status, setStatus] = useState<AuthStatus | null>(null);
@@ -136,9 +180,6 @@ export function HomePage() {
     throw new Error("status ausente após carregamento");
   }
 
-  const email = status.identity.email;
-  const membership = status.membership;
-
   return (
     <div className={styles.page}>
       <header className={styles.hero}>
@@ -153,35 +194,7 @@ export function HomePage() {
         </Body1>
       </header>
 
-      <section className={styles.section} aria-labelledby="account-heading">
-        <Subtitle2 as="h2" id="account-heading" className={styles.sectionTitle}>
-          Conta
-        </Subtitle2>
-
-        <div className={styles.statusRow}>
-          <ShieldTaskRegular />
-          {membership !== null ? (
-            <Body1>
-              Equipe <strong>{membership.team}</strong> · {membership.role}
-            </Body1>
-          ) : (
-            <MessageBar intent="warning" role="status">
-              <MessageBarBody>
-                Sem vínculo ativo. Peça cadastro no diretório da equipe.
-              </MessageBarBody>
-            </MessageBar>
-          )}
-        </div>
-
-        {email !== undefined ? (
-          <div className={styles.sessionGrid}>
-            <div className={styles.field}>
-              <Caption1 className={styles.label}>Usuário</Caption1>
-              <Body1 className={styles.value}>{email}</Body1>
-            </div>
-          </div>
-        ) : null}
-      </section>
+      <AccountSection styles={styles} status={status} />
     </div>
   );
 }

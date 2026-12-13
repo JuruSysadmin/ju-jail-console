@@ -18,13 +18,13 @@ function mapTemplate(row: typeof templates.$inferSelect): SandboxTemplate {
   };
 }
 
-export async function listEnabledTemplates(): Promise<SandboxTemplate[]> {
+async function listEnabledTemplates(): Promise<SandboxTemplate[]> {
   const rows = await d1()
     .select()
     .from(templates)
     .where(eq(templates.enabled, 1))
     .orderBy(templates.label);
-  return rows.map(mapTemplate);
+  return rows.map((row) => mapTemplate(row));
 }
 
 export async function getEnabledTemplate(
@@ -36,7 +36,7 @@ export async function getEnabledTemplate(
     .where(eq(templates.id, id))
     .limit(1);
   const row = rows[0];
-  if (row === undefined || row.enabled !== 1) return null;
+  if (row?.enabled !== 1) return null;
   return mapTemplate(row);
 }
 

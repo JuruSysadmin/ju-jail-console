@@ -11,15 +11,15 @@ export async function readSandboxFile(
     const path = workspacePathSchema.parse(
       new URL(request.url).searchParams.get("path"),
     );
-    const encodingParam = new URL(request.url).searchParams.get("encoding");
+    const encodingParameter = new URL(request.url).searchParams.get("encoding");
     if (
-      encodingParam !== null &&
-      encodingParam !== "base64" &&
-      encodingParam !== "utf8"
+      encodingParameter !== null &&
+      encodingParameter !== "base64" &&
+      encodingParameter !== "utf8"
     ) {
       throw new Error("encoding deve ser utf8 ou base64");
     }
-    const encoding = encodingParam === null ? "utf8" : encodingParam;
+    const encoding = encodingParameter ?? "utf8";
     const sandbox = await openSandbox(id);
     const bytes = await sandbox.readFile(path);
     return Response.json(

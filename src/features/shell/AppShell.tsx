@@ -29,7 +29,11 @@ const useStyles = makeStyles({
   },
 });
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
   const styles = useStyles();
 
   return (

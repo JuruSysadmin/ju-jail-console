@@ -11,13 +11,17 @@ import {
 import { useServerInsertedHTML } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
   const [renderer] = useState(() => createDOMRenderer());
-  const didRenderRef = useRef(false);
+  const didRenderReference = useRef(false);
 
   useServerInsertedHTML(() => {
-    if (didRenderRef.current) return null;
-    didRenderRef.current = true;
+    if (didRenderReference.current) return null;
+    didRenderReference.current = true;
     return <>{renderToStyleElements(renderer)}</>;
   });
 

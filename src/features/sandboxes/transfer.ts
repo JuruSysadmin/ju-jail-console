@@ -5,7 +5,7 @@ import { workspacePathSchema } from "./schema";
 
 function downloadFileName(path: string): string {
   const segments = path.split("/").filter((segment) => segment.length > 0);
-  const name = segments[segments.length - 1];
+  const name = segments.at(-1);
   if (name === undefined) {
     throw new Error("path sem nome de arquivo");
   }
@@ -20,7 +20,8 @@ export async function uploadSandboxFile(
     const path = workspacePathSchema.parse(
       new URL(request.url).searchParams.get("path"),
     );
-    if (request.body === null) {
+    const body = request.body;
+    if (body === null) {
       return Response.json(
         {
           ok: false,
@@ -34,8 +35,21 @@ export async function uploadSandboxFile(
       );
     }
     const sandbox = await openSandbox(id);
-    const source = Readable.fromWeb(
-      request.body as import("node:stream/web").ReadableStream<Uint8Array>,
+    const source = Readable.from(
+      (async function* readBody() {
+        const reader = body.getReader();
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+              return;
+            }
+            yield value;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      })(),
     );
     await sandbox.upload(path, source);
     return Response.json(
@@ -63,7 +77,11 @@ export async function downloadSandboxFile(
     const chunks: Buffer[] = [];
     const { Writable } = await import("node:stream");
     const sink = new Writable({
-      write(chunk, _encoding, callback) {
+      write(
+        chunk: Buffer | string,
+        _encoding: BufferEncoding,
+        callback: (error?: Error | null) => void,
+      ) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         callback();
       },

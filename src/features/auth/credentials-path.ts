@@ -1,10 +1,12 @@
-import { isAbsolute } from "node:path";
+import "server-only";
+
+import path from "node:path";
 import { AccessError } from "./authorization.ts";
 
 export function credentialsPath(): string {
-  const dir = process.env.CREDENTIALS_DIRECTORY;
-  if (!dir || !isAbsolute(dir)) {
+  const directory = process.env.CREDENTIALS_DIRECTORY;
+  if (!directory || !path.isAbsolute(directory)) {
     throw new AccessError(503, "Cofre de credenciais indisponível.");
   }
-  return dir;
+  return directory;
 }

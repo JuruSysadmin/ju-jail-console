@@ -5,43 +5,51 @@ import { errorResponse, snapshotOf } from "@/shared/ju-jail";
 import { recordSandboxCreated } from "./registry";
 import { createSandboxBodySchema } from "./schema";
 import { getEnabledTemplate } from "./templates";
+import type { SandboxTemplate } from "./types/template.ts";
+
+type CreateBody = ReturnType<typeof createSandboxBodySchema.parse>;
+
+function invalidRequest(message: string): Response {
+  return Response.json(
+    {
+      ok: false,
+      error: {
+        kind: "invalid_request",
+        message,
+        outcomeUnknown: false,
+      },
+    },
+    { status: 400 },
+  );
+}
+
+function resourcesOutsideEnvelope(
+  body: CreateBody,
+  template: SandboxTemplate,
+): boolean {
+  if (
+    body.vcpuCount !== undefined &&
+    (body.vcpuCount < 1 || body.vcpuCount > template.maxVcpuCount)
+  ) {
+    return true;
+  }
+  return (
+    body.memoryMiB !== undefined &&
+    (body.memoryMiB < template.memoryMib ||
+      body.memoryMiB > template.maxMemoryMib ||
+      body.memoryMiB % 128 !== 0)
+  );
+}
 
 export async function createSandbox(request: Request): Promise<Response> {
   try {
     const body = await parseJsonBody(request, createSandboxBodySchema);
     const template = await getEnabledTemplate(body.templateId);
     if (template === null) {
-      return Response.json(
-        {
-          ok: false,
-          error: {
-            kind: "invalid_request",
-            message: "Template indisponível.",
-            outcomeUnknown: false,
-          },
-        },
-        { status: 400 },
-      );
+      return invalidRequest("Template indisponível.");
     }
-    if (
-      (body.vcpuCount !== undefined &&
-        (body.vcpuCount < 1 || body.vcpuCount > template.maxVcpuCount)) ||
-      (body.memoryMiB !== undefined &&
-        (body.memoryMiB < template.memoryMib ||
-          body.memoryMiB > template.maxMemoryMib ||
-          body.memoryMiB % 128 !== 0))
-    ) {
-      return Response.json(
-        {
-          ok: false,
-          error: {
-            kind: "invalid_request",
-            message: "Recursos fora do envelope do template.",
-            outcomeUnknown: false,
-          },
-        },
-        { status: 400 },
-      );
+    if (resourcesOutsideEnvelope(body, template)) {
+      return invalidRequest("Recursos fora do envelope do template.");
     }
 
     const { identity, membership } = await currentMembership();
@@ -65,7 +73,9 @@ export async function createSandbox(request: Request): Promise<Response> {
         principalId: membership.principal_id,
         userIssuer: identity.issuer,
         userSubject: identity.subject,
-        ...(sandbox.expiresAt !== undefined && { expiresAt: sandbox.expiresAt }),
+        ...(sandbox.expiresAt !== undefined && {
+          expiresAt: sandbox.expiresAt,
+        }),
       });
     } catch (cause) {
       await sandbox.stop();

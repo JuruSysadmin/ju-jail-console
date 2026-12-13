@@ -8,7 +8,7 @@ import {
 } from "../../shared/d1/index.ts";
 import { AccessError } from "./authorization.ts";
 import {
-  credentialRefPattern,
+  credentialReferencePattern,
   membershipSchema,
 } from "./membership-schema.ts";
 import type { AccessIdentity } from "./types/access-identity.ts";
@@ -16,7 +16,7 @@ import type { Membership } from "./types/membership.ts";
 
 function consoleTeam(): string {
   const team = process.env.CONSOLE_TEAM;
-  if (team === undefined || !credentialRefPattern.test(team)) {
+  if (team === undefined || !credentialReferencePattern.test(team)) {
     throw new AccessError(503, "Diretório D1 não configurado.");
   }
   return team;

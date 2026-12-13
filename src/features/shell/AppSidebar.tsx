@@ -115,7 +115,7 @@ export function AppSidebar() {
       type="inline"
       density="small"
       className={styles.drawer}
-      selectedValue={selected}
+      {...(selected !== undefined && { selectedValue: selected })}
     >
       <NavDrawerHeader>
         <AppItemStatic icon={<ShieldLockRegular />}>Ju-Jail</AppItemStatic>
@@ -134,7 +134,7 @@ export function AppSidebar() {
                     href={item.href}
                     icon={<Icon />}
                     aria-current={selected === item.value ? "page" : undefined}
-                    onClick={(event) => goTo(event, item.href)}
+                    onClick={(event) => { goTo(event, item.href); }}
                   >
                     {item.label}
                   </NavItem>
@@ -150,7 +150,7 @@ export function AppSidebar() {
             className={styles.logout}
             appearance="subtle"
             icon={<SignOutRegular />}
-            onClick={() => window.location.assign("/cdn-cgi/access/logout")}
+            onClick={() => { globalThis.location.assign("/cdn-cgi/access/logout"); }}
           >
             Sair
           </Button>

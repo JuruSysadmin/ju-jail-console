@@ -1,20 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:https";
-import { join } from "node:path";
+import path from "node:path";
 import next from "next";
 import { accessVerifier } from "./src/features/auth/access-identity.mjs";
 
 const port = 3000;
-const dev = process.argv.includes("--dev");
-const app = next({ dev, hostname: "127.0.0.1", port });
+const development = process.argv.includes("--dev");
+const app = next({ dev: development, hostname: "127.0.0.1", port });
 const handle = app.getRequestHandler();
 
-function env(...names) {
+function environment(...names) {
   for (const name of names) {
     const value = process.env[name];
     if (value) return value;
   }
-  return undefined;
+  return;
 }
 
 function httpsOrigin(value, name) {
@@ -27,12 +27,12 @@ function httpsOrigin(value, name) {
   return url;
 }
 
-function deny(res, status) {
-  res.writeHead(status, {
+function deny(response, status) {
+  response.writeHead(status, {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
   });
-  res.end(JSON.stringify({
+  response.end(JSON.stringify({
     ok: false,
     error: { kind: "unauthorized", message: "Autenticação do Cloudflare Access exigida." },
   }));
@@ -40,7 +40,7 @@ function deny(res, status) {
 
 await app.prepare();
 const consoleOrigin = httpsOrigin(
-  env("CONSOLE_URL", "PLAYGROUND_URL"),
+  environment("CONSOLE_URL", "PLAYGROUND_URL"),
   "CONSOLE_URL",
 );
 const verify = accessVerifier();
@@ -49,35 +49,38 @@ if (!credentials?.startsWith("/")) {
   throw new Error("Configure os arquivos TLS via CREDENTIALS_DIRECTORY.");
 }
 const [cert, key] = await Promise.all([
-  readFile(join(credentials, "origin.crt")),
-  readFile(join(credentials, "origin.key")),
+  readFile(path.join(credentials, "origin.crt")),
+  readFile(path.join(credentials, "origin.key")),
 ]);
-async function serve(req, res) {
-  const assertions = req.headersDistinct["cf-access-jwt-assertion"];
-  if (req.headers.host !== consoleOrigin.host || assertions?.length !== 1) {
-    deny(res, 401);
+async function serve(request, response) {
+  const assertions = request.headersDistinct["cf-access-jwt-assertion"];
+  if (request.headers.host !== consoleOrigin.host || assertions?.length !== 1) {
+    deny(response, 401);
     return;
   }
   if (!await verify(assertions[0])) {
-    deny(res, 401);
+    deny(response, 401);
     return;
   }
-  if (req.method !== "GET" && req.method !== "HEAD" &&
-      (req.headers["sec-fetch-site"] === "cross-site" ||
-       (req.headers.origin !== undefined && req.headers.origin !== consoleOrigin.origin))) {
-    deny(res, 403);
+  if (request.method !== "GET" && request.method !== "HEAD" &&
+      (request.headers["sec-fetch-site"] === "cross-site" ||
+       (request.headers.origin !== undefined && request.headers.origin !== consoleOrigin.origin))) {
+    deny(response, 403);
     return;
   }
-  await handle(req, res);
+  await handle(request, response);
 }
 
-const server = createServer({ cert, key, minVersion: "TLSv1.3" }, (req, res) => {
-  serve(req, res).catch(() => {
-    if (res.headersSent) res.destroy();
-    else {
-      res.writeHead(500, { "Cache-Control": "no-store" });
-      res.end();
-    }
-  });
-});
+const server = createServer(
+  { cert, key, minVersion: "TLSv1.3" },
+  (request, response) => {
+    serve(request, response).catch(() => {
+      if (response.headersSent) response.destroy();
+      else {
+        response.writeHead(500, { "Cache-Control": "no-store" });
+        response.end();
+      }
+    });
+  },
+);
 server.listen(port, "127.0.0.1");

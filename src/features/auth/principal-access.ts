@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import path from "node:path";
 import { juJailBaseUrl } from "../../shared/ju-jail/config.ts";
 import { AccessError } from "./authorization.ts";
 import { credentialsPath } from "./credentials-path.ts";
@@ -8,7 +8,7 @@ import { serviceTokenSchema } from "./service-token-schema.ts";
 import type { AccessIdentity } from "./types/access-identity.ts";
 import type { PrincipalAccess } from "./types/principal-access.ts";
 
-export type { PrincipalAccess };
+
 
 export async function resolvePrincipalAccess(
   identity: AccessIdentity,
@@ -22,7 +22,7 @@ export async function resolvePrincipalAccess(
   }
 
   try {
-    const file = join(
+    const file = path.join(
       credentialsPath(),
       `ju-jail-${membership.credential_ref}.json`,
     );
@@ -39,3 +39,5 @@ export async function resolvePrincipalAccess(
     throw new AccessError(503, "Credencial do principal Ju-Jail indisponível.");
   }
 }
+
+export {type PrincipalAccess} from "./types/principal-access.ts";

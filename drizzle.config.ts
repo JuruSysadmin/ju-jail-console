@@ -1,6 +1,6 @@
 import { defineConfig } from "drizzle-kit";
 
-function requiredEnv(name: string): string {
+function requiredEnvironment(name: string): string {
   const value = process.env[name];
   if (value === undefined || value.length === 0) {
     throw new Error(`Configure ${name}.`);
@@ -14,8 +14,8 @@ export default defineConfig({
   dialect: "sqlite",
   driver: "d1-http",
   dbCredentials: {
-    accountId: requiredEnv("D1_ACCOUNT_ID"),
-    databaseId: requiredEnv("D1_DATABASE_ID"),
-    token: requiredEnv("D1_TOKEN"),
+    accountId: requiredEnvironment("D1_ACCOUNT_ID"),
+    databaseId: requiredEnvironment("D1_DATABASE_ID"),
+    token: requiredEnvironment("D1_TOKEN"),
   },
 });

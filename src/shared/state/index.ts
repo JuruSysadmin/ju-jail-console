@@ -1,1 +1,0 @@
-export { consoleStateDir } from "./dir";

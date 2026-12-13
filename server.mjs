@@ -80,5 +80,4 @@ const server = createServer({ cert, key, minVersion: "TLSv1.3" }, (req, res) => 
     }
   });
 });
-server.on("upgrade", (_request, socket) => socket.destroy());
 server.listen(port, "127.0.0.1");

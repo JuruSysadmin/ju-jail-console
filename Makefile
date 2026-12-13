@@ -8,12 +8,16 @@ SERVICE ?= ju-jail-playground-https.service
 
 SYNC_FILES := package.json package-lock.json server.mjs next.config.mjs tsconfig.json README.md drizzle.config.ts
 
-.PHONY: help typecheck build sync install-deps deploy-build restart status deploy
+.PHONY: help typecheck build lint deadcode quality hooks sync install-deps deploy-build restart status deploy
 
 help:
 	@echo "Targets:"
 	@echo "  make typecheck     - tsc no repo local"
 	@echo "  make build         - next build no repo local"
+	@echo "  make lint          - eslint com --max-warnings=0"
+	@echo "  make deadcode      - knip (código/dependências não utilizados)"
+	@echo "  make quality       - lint + typecheck + deadcode"
+	@echo "  make hooks         - ativa o pre-push local (quality gates)"
 	@echo "  make sync          - rsync src/ + arquivos raiz -> DEPLOY_DIR"
 	@echo "  make install-deps  - npm ci no DEPLOY_DIR"
 	@echo "  make deploy-build  - copia .next local (ou build no DEPLOY_DIR se não houver)"
@@ -32,6 +36,17 @@ typecheck:
 
 build:
 	cd "$(ROOT)" && npm run build
+
+lint:
+	cd "$(ROOT)" && npm run lint
+
+deadcode:
+	cd "$(ROOT)" && npm run deadcode
+
+quality: lint typecheck deadcode
+
+hooks:
+	git config core.hooksPath .githooks
 
 sync: _check-deploy-dir
 	rsync -a --delete "$(ROOT)/src/" "$(DEPLOY_DIR)/src/"
@@ -64,5 +79,5 @@ status:
 	export XDG_RUNTIME_DIR="$${XDG_RUNTIME_DIR:-/run/user/$$(id -u)}"; \
 	systemctl --user --no-pager status "$(SERVICE)"
 
-deploy: typecheck build sync install-deps deploy-build restart status
+deploy: quality build sync install-deps deploy-build restart status
 	@echo "deploy ok -> $(DEPLOY_DIR)"

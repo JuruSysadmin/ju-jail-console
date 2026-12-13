@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreDependencies": ["fluentui-next-appdir-directive"],
+  "ignoreFiles": ["**/*.d.mts"],
+  "ignoreExportsUsedInFile": { "type": true, "interface": true }
+}

@@ -1,4 +1,3 @@
-import { ZodError } from "zod";
 import { parseJsonBody } from "@/shared/http";
 import { errorResponse, snapshotOf } from "@/shared/ju-jail";
 import { openSandbox } from "./open";
@@ -10,13 +9,17 @@ export async function readSandboxFile(
 ): Promise<Response> {
   try {
     const path = workspacePathSchema.parse(
-      new URL(request.url).searchParams.get("path") ?? "",
+      new URL(request.url).searchParams.get("path"),
     );
     const encodingParam = new URL(request.url).searchParams.get("encoding");
-    const encoding =
-      encodingParam === "base64" || encodingParam === "utf8"
-        ? encodingParam
-        : "utf8";
+    if (
+      encodingParam !== null &&
+      encodingParam !== "base64" &&
+      encodingParam !== "utf8"
+    ) {
+      throw new Error("encoding deve ser utf8 ou base64");
+    }
+    const encoding = encodingParam === null ? "utf8" : encodingParam;
     const sandbox = await openSandbox(id);
     const bytes = await sandbox.readFile(path);
     return Response.json(
@@ -36,9 +39,6 @@ export async function readSandboxFile(
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (cause) {
-    if (cause instanceof ZodError) {
-      return errorResponse(cause);
-    }
     return errorResponse(cause);
   }
 }

@@ -1,17 +1,9 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import type { ClientOptions } from "@ju-jail2/sdk";
 import { headers } from "next/headers";
-import { z } from "zod";
-import { juJailBaseUrl } from "@/shared/ju-jail/config";
+import type { ClientOptions } from "@ju-jail2/sdk";
 import { accessVerifier } from "./access-identity.mjs";
-import { AccessError } from "./authorization";
-import { credentialsPath, findMembership } from "./directory";
-
-const serviceToken = z.strictObject({
-  clientId: z.string().regex(/^[A-Za-z0-9_-]+\.access$/),
-  clientSecret: z.string().min(1),
-});
+import { AccessError } from "./authorization.ts";
+import { findMembership } from "./directory.ts";
+import { resolvePrincipalAccess } from "./principal-access.ts";
 
 export async function currentIdentity() {
   const assertion = (await headers()).get("cf-access-jwt-assertion");
@@ -32,13 +24,14 @@ export async function currentMembership() {
 }
 
 export async function resolveClientOptions(): Promise<ClientOptions> {
-  const { membership } = await currentMembership();
-  const baseUrl = juJailBaseUrl();
-  try {
-    const file = join(credentialsPath(), `ju-jail-${membership.credential_ref}.json`);
-    const cloudflareAccess = serviceToken.parse(JSON.parse(await readFile(file, "utf8")));
-    return { baseUrl, timeoutMs: 135_000, cloudflareAccess };
-  } catch {
-    throw new AccessError(503, "Credencial do principal Ju-Jail indisponível.");
-  }
+  const identity = await currentIdentity();
+  const access = await resolvePrincipalAccess(identity);
+  return {
+    baseUrl: access.baseUrl,
+    timeoutMs: 135_000,
+    cloudflareAccess: {
+      clientId: access.clientId,
+      clientSecret: access.clientSecret,
+    },
+  };
 }

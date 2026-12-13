@@ -1,9 +1,9 @@
 export class AccessError extends Error {
-  constructor(
-    readonly status: 401 | 403 | 503,
-    message: string,
-  ) {
+  readonly status: 401 | 403 | 503;
+
+  constructor(status: 401 | 403 | 503, message: string) {
     super(message);
     this.name = "AccessError";
+    this.status = status;
   }
 }

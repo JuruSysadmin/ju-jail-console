@@ -3,25 +3,28 @@
 import {
   Body1,
   Button,
-  Caption1,
   Card,
   CardHeader,
+  Dropdown,
   Field,
   Input,
   makeStyles,
   MessageBar,
   MessageBarBody,
+  Option,
+  Spinner,
   Title3,
   tokens,
 } from "@fluentui/react-components";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-
-type CreatedSandbox = {
-  id: string;
-  state: string;
-  expiresAt?: string;
-};
+import { useEffect, useState, type FormEvent } from "react";
+import { apiErrorSchema } from "@/shared/http";
+import {
+  createSandboxResponseSchema,
+  listTemplatesResponseSchema,
+} from "./schema.ts";
+import type { CreatedSandbox } from "./types/sandbox-record.ts";
+import type { SandboxTemplate } from "./types/template.ts";
 
 const useStyles = makeStyles({
   card: {
@@ -32,33 +35,66 @@ const useStyles = makeStyles({
     display: "grid",
     gap: tokens.spacingVerticalM,
   },
-  result: {
-    display: "grid",
-    gap: tokens.spacingVerticalXS,
-  },
-  code: {
-    margin: 0,
-    padding: tokens.spacingVerticalM,
-    backgroundColor: tokens.colorNeutralBackground3,
-    borderRadius: tokens.borderRadiusMedium,
-    overflowX: "auto",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-  },
 });
 
-export function CreateSandboxForm({ disabled }: { disabled?: boolean }) {
+export function CreateSandboxForm() {
   const styles = useStyles();
   const router = useRouter();
+  const [templates, setTemplates] = useState<SandboxTemplate[] | null>(null);
+  const [templateId, setTemplateId] = useState("");
   const [ttlSeconds, setTtlSeconds] = useState("300");
+  const [vcpuCount, setVcpuCount] = useState("");
+  const [memoryMiB, setMemoryMiB] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sandbox, setSandbox] = useState<CreatedSandbox | null>(null);
 
+  const selected =
+    templates?.find((template) => template.id === templateId) ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/templates");
+        const data: unknown = await response.json();
+        if (!response.ok) {
+          if (cancelled) return;
+          setError(apiErrorSchema.parse(data).error.message);
+          setTemplates([]);
+          return;
+        }
+        const items = listTemplatesResponseSchema.parse(data).templates;
+        if (cancelled) return;
+        setTemplates(items);
+        const first = items[0];
+        if (first !== undefined) {
+          setTemplateId(first.id);
+          setTtlSeconds(String(first.defaultTtlSeconds));
+          setVcpuCount(String(first.vcpuCount));
+          setMemoryMiB(String(first.memoryMib));
+        }
+      } catch (cause) {
+        if (cancelled) return;
+        setError(cause instanceof Error ? cause.message : "Falha ao listar templates.");
+        setTemplates([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selected === null) return;
+    setTtlSeconds(String(selected.defaultTtlSeconds));
+    setVcpuCount(String(selected.vcpuCount));
+    setMemoryMiB(String(selected.memoryMib));
+  }, [selected]);
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled) return;
+    if (selected === null) return;
     setBusy(true);
     setError(null);
     setSandbox(null);
@@ -67,41 +103,32 @@ export function CreateSandboxForm({ disabled }: { disabled?: boolean }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          templateId: selected.id,
           ttlSeconds: Number(ttlSeconds),
+          vcpuCount: Number(vcpuCount),
+          memoryMiB: Number(memoryMiB),
         }),
       });
-      const data: unknown = await response.json().catch(() => null);
+      const data: unknown = await response.json();
       if (!response.ok) {
-        const message =
-          typeof data === "object" &&
-          data !== null &&
-          "error" in data &&
-          typeof (data as { error?: { message?: unknown } }).error?.message ===
-            "string"
-            ? (data as { error: { message: string } }).error.message
-            : `Falha ao criar sandbox (HTTP ${response.status})`;
-        setError(message);
+        setError(apiErrorSchema.parse(data).error.message);
         return;
       }
-      const created =
-        typeof data === "object" &&
-        data !== null &&
-        "sandbox" in data &&
-        typeof (data as { sandbox: unknown }).sandbox === "object"
-          ? ((data as { sandbox: CreatedSandbox }).sandbox)
-          : null;
-      if (!created?.id) {
-        setError("Resposta inválida do servidor.");
-        return;
-      }
+      const created = createSandboxResponseSchema.parse(data).sandbox;
       setSandbox(created);
       router.push(`/sandboxes/${encodeURIComponent(created.id)}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!(cause instanceof Error)) throw cause;
+      setError(cause.message);
     } finally {
       setBusy(false);
     }
   }
+
+  const resizable =
+    selected !== null &&
+    (selected.maxVcpuCount > selected.vcpuCount ||
+      selected.maxMemoryMib > selected.memoryMib);
 
   return (
     <Card className={styles.card}>
@@ -109,61 +136,129 @@ export function CreateSandboxForm({ disabled }: { disabled?: boolean }) {
         header={<Title3 as="h2">Criar</Title3>}
         description={
           <Body1>
-            MicroVM no Runtime. A entrada aparece em{" "}
-            <code>/sandboxes</code> e o workbench abre em seguida.
+            MicroVM no Runtime a partir de um template do catálogo.
           </Body1>
         }
       />
 
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field
-          label="TTL (segundos)"
-          hint="30–3600. A VM expira sozinha após esse prazo."
-          required
-        >
-          <Input
-            name="ttlSeconds"
-            type="number"
-            value={ttlSeconds}
-            min={30}
-            max={3600}
+      {templates === null ? <Spinner label="Carregando templates…" /> : null}
+
+      {templates !== null && templates.length === 0 ? (
+        <MessageBar intent="warning" role="status">
+          <MessageBarBody>
+            Nenhum template habilitado no D1. Publique um build e sincronize o
+            host.
+          </MessageBarBody>
+        </MessageBar>
+      ) : null}
+
+      {templates !== null && templates.length > 0 ? (
+        <form className={styles.form} onSubmit={onSubmit}>
+          <Field label="Template" required>
+            <Dropdown
+              value={selected?.label ?? ""}
+              selectedOptions={templateId ? [templateId] : []}
+              onOptionSelect={(_, data) => {
+                if (typeof data.optionValue === "string") {
+                  setTemplateId(data.optionValue);
+                }
+              }}
+              disabled={busy}
+            >
+              {templates.map((template) => (
+                <Option
+                  key={template.id}
+                  value={template.id}
+                  text={template.label}
+                >
+                  {template.label}
+                  {template.networking ? " · rede" : ""}
+                </Option>
+              ))}
+            </Dropdown>
+          </Field>
+
+          <Field
+            label="TTL (segundos)"
+            hint="30–300. A VM é encerrada após esse prazo."
             required
-            disabled={disabled || busy}
-            onChange={(_, data) => setTtlSeconds(data.value)}
-          />
-        </Field>
+          >
+            <Input
+              name="ttlSeconds"
+              type="number"
+              value={ttlSeconds}
+              min={30}
+              max={300}
+              required
+              disabled={busy}
+              onChange={(_, data) => setTtlSeconds(data.value)}
+            />
+          </Field>
 
-        {error ? (
-          <MessageBar intent="error">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
-        ) : null}
+          <Field
+            label="vCPU"
+            hint={
+              selected
+                ? `1–${selected.maxVcpuCount}`
+                : undefined
+            }
+            required
+          >
+            <Input
+              name="vcpuCount"
+              type="number"
+              value={vcpuCount}
+              min={1}
+              max={selected?.maxVcpuCount ?? 1}
+              required
+              disabled={busy || !resizable}
+              onChange={(_, data) => setVcpuCount(data.value)}
+            />
+          </Field>
 
-        <Button
-          type="submit"
-          appearance="primary"
-          disabled={disabled || busy}
-          aria-busy={busy}
-        >
-          {busy ? "Criando…" : "Criar sandbox"}
-        </Button>
-      </form>
+          <Field
+            label="Memória (MiB)"
+            hint={
+              selected
+                ? `${selected.memoryMib}–${selected.maxMemoryMib}, múltiplos de 128`
+                : undefined
+            }
+            required
+          >
+            <Input
+              name="memoryMiB"
+              type="number"
+              value={memoryMiB}
+              min={selected?.memoryMib ?? 128}
+              max={selected?.maxMemoryMib ?? 128}
+              step={128}
+              required
+              disabled={busy || !resizable}
+              onChange={(_, data) => setMemoryMiB(data.value)}
+            />
+          </Field>
 
-      {sandbox ? (
-        <div className={styles.result} role="status" aria-live="polite">
-          <MessageBar intent="success">
-            <MessageBarBody>
-              Sandbox criada · {sandbox.state}
-              {sandbox.expiresAt
-                ? ` · expira ${new Date(sandbox.expiresAt).toLocaleString("pt-BR")}`
-                : ""}
-            </MessageBarBody>
-          </MessageBar>
-          <Caption1>id</Caption1>
-          <pre className={styles.code}>
-            <code>{sandbox.id}</code>
-          </pre>
-        </div>
+          {error ? (
+            <MessageBar intent="error">
+              <MessageBarBody>{error}</MessageBarBody>
+            </MessageBar>
+          ) : null}
+
+          <Button
+            type="submit"
+            appearance="primary"
+            disabled={busy || selected === null}
+            aria-busy={busy}
+          >
+            Criar sandbox
+          </Button>
+        </form>
+      ) : null}
+
+      {sandbox !== null ? (
+        <MessageBar intent="success" role="status">
+          <MessageBarBody>VM criada ({sandbox.templateId}).</MessageBarBody>
+        </MessageBar>
       ) : null}
     </Card>
   );

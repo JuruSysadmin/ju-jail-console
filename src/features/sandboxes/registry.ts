@@ -1,42 +1,23 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { consoleStateDir } from "@/shared/state";
+import { consoleStateDir } from "../../shared/state/dir.ts";
+import type { SandboxRowSql } from "./types/registry-row.ts";
+import type { SandboxRecord } from "./types/sandbox-record.ts";
 
-export type SandboxRecord = {
-  id: string;
-  teamSlug: string;
-  principalId: string;
-  userIssuer: string;
-  userSubject: string;
-  state: "running" | "stopped";
-  expiresAt: string | null;
-  createdAt: string;
-  stoppedAt: string | null;
-};
-
-type Row = {
-  id: string;
-  team_slug: string;
-  principal_id: string;
-  user_issuer: string;
-  user_subject: string;
-  state: "running" | "stopped";
-  expires_at: string | null;
-  created_at: string;
-  stopped_at: string | null;
-};
+export type { SandboxRecord };
 
 let dbSingleton: DatabaseSync | undefined;
 
 function db(): DatabaseSync {
   if (dbSingleton) return dbSingleton;
-  const path = join(consoleStateDir(), "sandboxes.sqlite");
+  const path = join(consoleStateDir(), "sandboxes-v2.sqlite");
   const database = new DatabaseSync(path);
   database.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS sandboxes (
       id TEXT PRIMARY KEY NOT NULL,
+      template_id TEXT NOT NULL,
       team_slug TEXT NOT NULL,
       principal_id TEXT NOT NULL,
       user_issuer TEXT NOT NULL,
@@ -53,9 +34,10 @@ function db(): DatabaseSync {
   return database;
 }
 
-function mapRow(row: Row): SandboxRecord {
+function mapRow(row: SandboxRowSql): SandboxRecord {
   return {
     id: row.id,
+    templateId: row.template_id,
     teamSlug: row.team_slug,
     principalId: row.principal_id,
     userIssuer: row.user_issuer,
@@ -69,6 +51,7 @@ function mapRow(row: Row): SandboxRecord {
 
 export function recordSandboxCreated(input: {
   id: string;
+  templateId: string;
   teamSlug: string;
   principalId: string;
   userIssuer: string;
@@ -79,10 +62,11 @@ export function recordSandboxCreated(input: {
   db()
     .prepare(
       `INSERT INTO sandboxes (
-         id, team_slug, principal_id, user_issuer, user_subject,
+         id, template_id, team_slug, principal_id, user_issuer, user_subject,
          state, expires_at, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
        ON CONFLICT(id) DO UPDATE SET
+         template_id = excluded.template_id,
          team_slug = excluded.team_slug,
          principal_id = excluded.principal_id,
          user_issuer = excluded.user_issuer,
@@ -94,11 +78,12 @@ export function recordSandboxCreated(input: {
     )
     .run(
       input.id,
+      input.templateId,
       input.teamSlug,
       input.principalId,
       input.userIssuer,
       input.userSubject,
-      input.expiresAt ?? null,
+      input.expiresAt === undefined ? null : input.expiresAt,
       createdAt,
     );
 }
@@ -113,6 +98,34 @@ export function recordSandboxStopped(id: string): void {
     .run(new Date().toISOString(), id);
 }
 
+export function getSandboxRecord(id: string): SandboxRecord | null {
+  expireDueSandboxes();
+  const row = db()
+    .prepare(
+      `SELECT id, template_id, team_slug, principal_id, user_issuer, user_subject,
+              state, expires_at, created_at, stopped_at
+       FROM sandboxes
+       WHERE id = ?
+       LIMIT 1`,
+    )
+    .get(id) as SandboxRowSql | undefined;
+  if (row === undefined) return null;
+  return mapRow(row);
+}
+
+export function expireDueSandboxes(nowIso: string = new Date().toISOString()): number {
+  const result = db()
+    .prepare(
+      `UPDATE sandboxes
+       SET state = 'stopped', stopped_at = ?
+       WHERE state = 'running'
+         AND expires_at IS NOT NULL
+         AND expires_at <= ?`,
+    )
+    .run(nowIso, nowIso);
+  return Number(result.changes);
+}
+
 export function listSandboxesForUser(input: {
   teamSlug: string;
   userIssuer: string;
@@ -120,11 +133,13 @@ export function listSandboxesForUser(input: {
   includeStopped?: boolean;
   limit?: number;
 }): SandboxRecord[] {
-  const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+  expireDueSandboxes();
+  const requested = input.limit === undefined ? 50 : input.limit;
+  const limit = Math.min(Math.max(requested, 1), 200);
   const includeStopped = input.includeStopped === true;
   const rows = db()
     .prepare(
-      `SELECT id, team_slug, principal_id, user_issuer, user_subject,
+      `SELECT id, template_id, team_slug, principal_id, user_issuer, user_subject,
               state, expires_at, created_at, stopped_at
        FROM sandboxes
        WHERE team_slug = ?
@@ -140,6 +155,6 @@ export function listSandboxesForUser(input: {
       input.userSubject,
       includeStopped ? 1 : 0,
       limit,
-    ) as Row[];
+    ) as SandboxRowSql[];
   return rows.map(mapRow);
 }

@@ -14,20 +14,23 @@ import {
 } from "@fluentui/react-components";
 import {
   AddRegular,
+  AppsListRegular,
   HomeRegular,
-  OpenRegular,
   ShieldLockRegular,
   SignOutRegular,
-  AppsListRegular,
 } from "@fluentui/react-icons";
 import { usePathname, useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
+import type { NavValue } from "./types/nav.ts";
 
 const useStyles = makeStyles({
   drawer: {
     height: "100dvh",
     position: "sticky",
     top: 0,
+    width: "13.5rem",
+    minWidth: "13.5rem",
+    maxWidth: "13.5rem",
     borderRight: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
   },
   nav: {
@@ -43,8 +46,6 @@ const useStyles = makeStyles({
     justifyContent: "flex-start",
   },
 });
-
-type NavValue = "home" | "sandbox-list" | "sandbox-new" | "sandbox-open";
 
 const NAV: {
   section: string;
@@ -74,21 +75,16 @@ const NAV: {
         label: "Criar",
         icon: AddRegular,
       },
-      {
-        value: "sandbox-open",
-        href: "/sandboxes/open",
-        label: "Abrir por id",
-        icon: OpenRegular,
-      },
     ],
   },
 ];
 
 function selectedFromPath(pathname: string): NavValue | undefined {
   if (pathname === "/") return "home";
-  if (pathname === "/sandboxes") return "sandbox-list";
   if (pathname === "/sandboxes/new") return "sandbox-new";
-  if (pathname === "/sandboxes/open") return "sandbox-open";
+  if (pathname === "/sandboxes" || pathname.startsWith("/sandboxes/")) {
+    return "sandbox-list";
+  }
   return undefined;
 }
 
@@ -117,7 +113,6 @@ export function AppSidebar() {
     <NavDrawer
       open
       type="inline"
-      size="small"
       density="small"
       className={styles.drawer}
       selectedValue={selected}

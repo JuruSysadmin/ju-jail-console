@@ -13,15 +13,9 @@ import {
 } from "@fluentui/react-components";
 import { ShieldLockRegular, ShieldTaskRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
-
-type AuthStatus = {
-  identity: { issuer: string; subject: string; email?: string };
-  membership: {
-    team: string;
-    role: string;
-    principal: string;
-  } | null;
-};
+import { authStatusSchema } from "@/features/auth/auth-status-schema";
+import type { AuthStatus } from "@/features/auth/types/auth-status";
+import { apiErrorSchema } from "@/shared/http";
 
 const useStyles = makeStyles({
   page: {
@@ -111,22 +105,15 @@ export function HomePage() {
     void (async () => {
       try {
         const response = await fetch("/api/auth/status");
-        const data: unknown = await response.json().catch(() => null);
+        const data: unknown = await response.json();
         if (!response.ok) {
-          const message =
-            typeof data === "object" &&
-            data !== null &&
-            "error" in data &&
-            typeof (data as { error?: { message?: unknown } }).error?.message ===
-              "string"
-              ? (data as { error: { message: string } }).error.message
-              : `Falha ao carregar sessão (HTTP ${response.status})`;
-          setError(message);
+          setError(apiErrorSchema.parse(data).error.message);
           return;
         }
-        setStatus(data as AuthStatus);
+        setStatus(authStatusSchema.parse(data));
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        if (!(cause instanceof Error)) throw cause;
+        setError(cause.message);
       } finally {
         setLoading(false);
       }
@@ -145,7 +132,9 @@ export function HomePage() {
     );
   }
 
-  if (!status) return null;
+  if (status === null) {
+    throw new Error("status ausente após carregamento");
+  }
 
   const email = status.identity.email;
   const membership = status.membership;
@@ -171,7 +160,7 @@ export function HomePage() {
 
         <div className={styles.statusRow}>
           <ShieldTaskRegular />
-          {membership ? (
+          {membership !== null ? (
             <Body1>
               Equipe <strong>{membership.team}</strong> · {membership.role}
             </Body1>
@@ -184,7 +173,7 @@ export function HomePage() {
           )}
         </div>
 
-        {email ? (
+        {email !== undefined ? (
           <div className={styles.sessionGrid}>
             <div className={styles.field}>
               <Caption1 className={styles.label}>Usuário</Caption1>

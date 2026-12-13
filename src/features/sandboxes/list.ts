@@ -12,7 +12,14 @@ export async function listSandboxes(request: Request): Promise<Response> {
       userIssuer: identity.issuer,
       userSubject: identity.subject,
       includeStopped,
-    });
+    }).map((row) => ({
+      id: row.id,
+      templateId: row.templateId,
+      state: row.state,
+      expiresAt: row.expiresAt,
+      createdAt: row.createdAt,
+      stoppedAt: row.stoppedAt,
+    }));
     return Response.json(
       { ok: true, sandboxes },
       { headers: { "Cache-Control": "no-store" } },

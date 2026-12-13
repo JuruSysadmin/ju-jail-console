@@ -1,8 +1,16 @@
 import { Readable } from "node:stream";
-import { ZodError } from "zod";
 import { errorResponse, snapshotOf } from "@/shared/ju-jail";
 import { openSandbox } from "./open";
 import { workspacePathSchema } from "./schema";
+
+function downloadFileName(path: string): string {
+  const segments = path.split("/").filter((segment) => segment.length > 0);
+  const name = segments[segments.length - 1];
+  if (name === undefined) {
+    throw new Error("path sem nome de arquivo");
+  }
+  return name;
+}
 
 export async function uploadSandboxFile(
   id: string,
@@ -10,9 +18,9 @@ export async function uploadSandboxFile(
 ): Promise<Response> {
   try {
     const path = workspacePathSchema.parse(
-      new URL(request.url).searchParams.get("path") ?? "",
+      new URL(request.url).searchParams.get("path"),
     );
-    if (!request.body) {
+    if (request.body === null) {
       return Response.json(
         {
           ok: false,
@@ -39,9 +47,6 @@ export async function uploadSandboxFile(
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (cause) {
-    if (cause instanceof ZodError) {
-      return errorResponse(cause);
-    }
     return errorResponse(cause);
   }
 }
@@ -52,7 +57,7 @@ export async function downloadSandboxFile(
 ): Promise<Response> {
   try {
     const path = workspacePathSchema.parse(
-      new URL(request.url).searchParams.get("path") ?? "",
+      new URL(request.url).searchParams.get("path"),
     );
     const sandbox = await openSandbox(id);
     const chunks: Buffer[] = [];
@@ -71,15 +76,12 @@ export async function downloadSandboxFile(
         "Cache-Control": "no-store",
         "Content-Type": "application/octet-stream",
         "Content-Length": String(body.byteLength),
-        "Content-Disposition": `attachment; filename="${path.split("/").pop() ?? "download"}"`,
+        "Content-Disposition": `attachment; filename="${downloadFileName(path)}"`,
         "X-Ju-Jail-Sandbox-Id": sandbox.id,
         "X-Ju-Jail-Sandbox-State": sandbox.state,
       },
     });
   } catch (cause) {
-    if (cause instanceof ZodError) {
-      return errorResponse(cause);
-    }
     return errorResponse(cause);
   }
 }

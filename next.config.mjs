@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  serverExternalPackages: ["@ju-jail2/sdk", "node:sqlite"],
+  serverExternalPackages: ["node:sqlite"],
+  transpilePackages: ["@ju-jail2/sdk"],
   experimental: {
     swcPlugins: [
       ["fluentui-next-appdir-directive", { paths: ["@griffel", "@fluentui"] }],

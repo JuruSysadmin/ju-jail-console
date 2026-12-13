@@ -3,18 +3,9 @@ import type { ClientOptions, ErrorKind } from "@ju-jail2/sdk";
 import { ZodError } from "zod";
 import { AccessError } from "@/features/auth/authorization";
 import { InvalidJsonBody } from "@/shared/http";
+import type { SandboxSnapshot, SerializedError } from "./types";
 
-export interface SerializedError {
-  message: string;
-  kind: ErrorKind | "unknown";
-  code?: string;
-  status?: number;
-  requestId?: string;
-  retryAfterSeconds?: number;
-  idempotencyKey?: string;
-  outcomeUnknown: boolean;
-  issues?: ZodError["issues"];
-}
+export type { SandboxSnapshot, SerializedError };
 
 export function serializeError(cause: unknown): SerializedError {
   if (cause instanceof JuJailError) {
@@ -33,8 +24,11 @@ export function serializeError(cause: unknown): SerializedError {
       }),
     };
   }
+  if (!(cause instanceof Error)) {
+    throw new TypeError("serializeError requires Error");
+  }
   return {
-    message: cause instanceof Error ? cause.message : "Erro desconhecido",
+    message: cause.message,
     kind: "unknown",
     outcomeUnknown: false,
   };
@@ -58,31 +52,52 @@ export function httpStatusFor(kind: ErrorKind | "unknown"): number {
   return HTTP_STATUS_BY_KIND[kind];
 }
 
+function httpStatusForCause(cause: JuJailError): number {
+  if (cause.status !== undefined) {
+    return cause.status;
+  }
+  return httpStatusFor(cause.kind);
+}
+
 export function errorResponse(cause: unknown): Response {
   if (cause instanceof InvalidJsonBody) {
-    return Response.json({
-      ok: false,
-      error: { kind: "invalid_request", message: cause.message, outcomeUnknown: false },
-    }, { status: 400 });
-  }
-  if (cause instanceof AccessError) {
-    return Response.json({
-      ok: false,
-      error: {
-        kind: cause.status === 503 ? "directory_unavailable" : "unauthorized",
-        message: cause.message,
-        outcomeUnknown: false,
-      },
-    }, { status: cause.status, headers: { "Cache-Control": "no-store" } });
-  }
-  if (cause instanceof ZodError) {
     return Response.json(
       {
         ok: false,
         error: {
-          message:
-            cause.issues.map((issue) => issue.message).join("; ") ||
-            "Payload inválido",
+          kind: "invalid_request",
+          message: cause.message,
+          outcomeUnknown: false,
+        },
+      },
+      { status: 400 },
+    );
+  }
+  if (cause instanceof AccessError) {
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          kind: cause.status === 503 ? "directory_unavailable" : "unauthorized",
+          message: cause.message,
+          outcomeUnknown: false,
+        },
+      },
+      { status: cause.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (cause instanceof ZodError) {
+    const messages = cause.issues
+      .map((issue) => issue.message)
+      .filter((message) => message.length > 0);
+    if (messages.length === 0) {
+      throw new TypeError("ZodError sem mensagens");
+    }
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          message: messages.join("; "),
           kind: "unknown" as const,
           outcomeUnknown: false,
           issues: cause.issues,
@@ -91,14 +106,17 @@ export function errorResponse(cause: unknown): Response {
       { status: 400 },
     );
   }
+  if (cause instanceof JuJailError) {
+    return Response.json(
+      { ok: false, error: serializeError(cause) },
+      { status: httpStatusForCause(cause) },
+    );
+  }
   const error = serializeError(cause);
-  return Response.json({ ok: false, error }, { status: httpStatusFor(error.kind) });
-}
-
-export interface SandboxSnapshot {
-  id: string;
-  state: string;
-  expiresAt?: string;
+  return Response.json(
+    { ok: false, error },
+    { status: httpStatusFor(error.kind) },
+  );
 }
 
 export function snapshotOf(sandbox: Sandbox): SandboxSnapshot {
@@ -115,6 +133,7 @@ export async function withSandbox<T>(
 ): Promise<{ result: T; sandbox: SandboxSnapshot; cleanupError?: SerializedError }> {
   const sandbox = await Sandbox.create({
     ...options.client,
+    templateId: "base",
     ttlSeconds: 60,
   });
   let cleanupError: SerializedError | undefined;
@@ -134,6 +153,7 @@ export async function withSandbox<T>(
     try {
       await sandbox.stop();
     } catch {
+      /* stop after failure is best-effort */
     }
     throw cause;
   }

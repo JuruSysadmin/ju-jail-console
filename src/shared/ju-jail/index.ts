@@ -7,4 +7,4 @@ export {
   withSandbox,
 } from "./server";
 export { juJailBaseUrl } from "./config";
-export type { SandboxSnapshot, SerializedError } from "./server";
+export type { SandboxSnapshot, SerializedError } from "./types";
